@@ -1,0 +1,93 @@
+
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MR.SON QR SCANNER</title>
+<script src="https://unpkg.com/html5-qrcode"></script>
+<style>
+body{font-family:Arial;background:#f1f5eb;color:#263322;margin:0}
+header{background:#315B20;color:white;text-align:center;padding:22px}
+main{max-width:550px;margin:auto;padding:16px}
+.card{background:white;border-radius:12px;padding:16px}
+#reader{width:100%;margin-top:15px}
+button{width:100%;padding:15px;margin-top:12px;
+background:#315B20;color:white;border:0;border-radius:9px;font-size:16px}
+#status{padding:12px;background:#e8f0df;border-radius:8px;line-height:1.5}
+</style>
+</head>
+<body>
+<header>
+<h2>MR.SON SECURITY</h2>
+QR CHECKPOINT SCANNER
+</header>
+<main>
+<div class="card">
+<p id="status">Nhấn nút để mở camera quét QR.</p>
+<div id="reader"></div>
+<button id="start" onclick="startScanner()">MỞ CAMERA / QUÉT QR</button>
+</div>
+</main>
+<script>
+let qrScanner;
+let finished = false;
+
+function startScanner(){
+  if(!window.Html5Qrcode){
+    document.getElementById("status").textContent =
+      "Không tải được thư viện quét QR.";
+    return;
+  }
+
+  if(qrScanner) return;
+  finished = false;
+
+  const status = document.getElementById("status");
+  status.textContent = "Đang yêu cầu quyền camera...";
+
+  qrScanner = new Html5Qrcode("reader");
+
+  const config = {
+    fps: 10,
+    qrbox: {width:250,height:250}
+  };
+
+  const success = async function(decodedText){
+    if(finished) return;
+    finished = true;
+
+    status.textContent = "Đã quét QR: " + decodedText;
+
+    try { await qrScanner.stop(); } catch(e) {}
+
+    try { qrScanner.clear(); } catch(e) {}
+
+    if(window.opener && !window.opener.closed){
+      window.opener.postMessage({
+        type:"MRSON_QR_RESULT",
+        token:String(decodedText).trim(),
+        nonce:new URLSearchParams(location.search).get("nonce")
+      },"*");
+
+      status.textContent = "Đã gửi mã QR về form tuần tra.";
+      setTimeout(()=>window.close(),800);
+    } else {
+      status.textContent =
+        "Không tìm thấy form tuần tra đang mở. Hãy mở trang quét từ nút QR trong form.";
+    }
+  };
+
+  qrScanner.start(
+    {facingMode:"environment"},
+    config,
+    success,
+    function(){}
+  ).catch(function(error){
+    qrScanner = null;
+    status.textContent = "Không mở được camera: " + error;
+  });
+}
+</script>
+</body>
+</html>
