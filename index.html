@@ -4,23 +4,37 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#315B20">
 <title>MR.SON SECURITY - QR SCANNER</title>
 
-<script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="https://unpkg.com/html5-qrcode"></script>
 
 <style>
 *{box-sizing:border-box}
-body{margin:0;padding:18px;background:#f1f5eb;color:#263322;font-family:Arial,sans-serif}
-.container{max-width:520px;margin:25px auto;background:white;padding:20px;border-radius:14px;box-shadow:0 3px 15px #00000012;text-align:center}
+body{
+  margin:0;padding:18px;background:#f1f5eb;
+  color:#263322;font-family:Arial,sans-serif
+}
+.container{
+  max-width:520px;margin:25px auto;background:white;
+  padding:20px;border-radius:14px;
+  box-shadow:0 3px 15px #00000012;text-align:center
+}
 h2{color:#315B20;margin-top:5px}
 .sub{font-size:13px;color:#64745a;line-height:1.6}
-.status{padding:13px;border-radius:9px;margin:15px 0;line-height:1.6;white-space:pre-line;overflow-wrap:anywhere;background:#e8f0df;color:#315B20}
+.status{
+  padding:13px;border-radius:9px;margin:15px 0;
+  line-height:1.6;white-space:pre-line;
+  overflow-wrap:anywhere;background:#e8f0df;color:#315B20
+}
 .error{background:#ffe5e5;color:#a32121}
 .success{background:#e1f5df;color:#17652b}
-#googleButton{display:flex;justify-content:center;margin:20px auto;min-height:45px}
 #reader{width:100%;margin-top:15px}
-button{width:100%;border:0;border-radius:9px;padding:14px;margin-top:12px;background:#315B20;color:white;font-size:15px;font-weight:bold;cursor:pointer}
+button{
+  width:100%;border:0;border-radius:9px;padding:14px;
+  margin-top:12px;background:#315B20;color:white;
+  font-size:15px;font-weight:bold;cursor:pointer
+}
 button:disabled{opacity:.5}
 .hidden{display:none!important}
 .footer{font-size:12px;color:#687563;margin-top:20px}
@@ -29,41 +43,45 @@ button:disabled{opacity:.5}
 
 <body>
 <div class="container">
-  <h2>MR.SON SECURITY</h2>
-  <div class="sub">
-    SECURITY PATROL QR SCANNER<br>
-    HỆ THỐNG QUÉT MÃ TUẦN TRA AN NINH
-  </div>
 
-  <div id="status" class="status">
-    Đang kiểm tra mã phiên quét QR...
-  </div>
+<h2>MR.SON SECURITY</h2>
 
-  <div id="googleButton"></div>
+<div class="sub">
+SECURITY PATROL QR SCANNER<br>
+HỆ THỐNG QUÉT MÃ TUẦN TRA AN NINH
+</div>
 
-  <div id="cameraSection" class="hidden">
-    <div id="reader"></div>
-    <button type="button" onclick="stopCamera()">DỪNG CAMERA / STOP CAMERA</button>
-  </div>
+<div id="status" class="status">
+Đang kiểm tra phiên quét QR...
+</div>
 
-  <div id="resultSection" class="hidden">
-    <div id="resultText" class="status success"></div>
-    <button id="sendButton" type="button" onclick="sendResult()">GỬI KẾT QUẢ / SEND RESULT</button>
-  </div>
+<div id="cameraSection" class="hidden">
+  <div id="reader"></div>
+  <button type="button" onclick="stopCamera()">
+    DỪNG CAMERA / STOP CAMERA
+  </button>
+</div>
 
-  <div class="footer">MR.SON SECURITY DEPARTMENT</div>
+<div id="resultSection" class="hidden">
+  <div id="resultText" class="status success"></div>
+  <button id="sendButton" type="button" onclick="sendResult()">
+    GỬI KẾT QUẢ / SEND RESULT
+  </button>
+  <button type="button" onclick="retryCamera()">
+    QUÉT LẠI / SCAN AGAIN
+  </button>
+</div>
+
+<div class="footer">MR.SON SECURITY DEPARTMENT</div>
+
 </div>
 
 <script>
 "use strict";
 
-const GOOGLE_CLIENT_ID =
-"742498823465-3adc7qn2196srocprpn09gja1p2b5o2o.apps.googleusercontent.com";
-
 const params = new URLSearchParams(window.location.search);
-const nonce = String(params.get("nonce") || "").trim();
+const nonce = (params.get("nonce") || "").trim();
 
-let idToken = "";
 let scannedQR = "";
 let html5Scanner = null;
 let scannerRunning = false;
@@ -72,231 +90,242 @@ let scanningLocked = false;
 
 const $ = id => document.getElementById(id);
 
-function showStatus(message,type=""){
-  $("status").className="status "+type;
-  $("status").textContent=message;
+function showStatus(message, type="") {
+  $("status").className = "status " + type;
+  $("status").textContent = message;
 }
 
-function fail(message){
-  showStatus(message,"error");
+function fail(message) {
+  showStatus(message, "error");
 }
 
-function validGoogleToken(token){
-  return typeof token==="string" && token.split(".").length===3;
-}
-
-// Kiểm tra mã phiên trước khi cho phép đăng nhập
-if(!nonce){
-  fail(
-    "KHÔNG CÓ MÃ PHIÊN QUÉT QR.\n\n"+
-    "Ứng dụng Apps Script chưa truyền nonce sang Vercel.\n"+
-    "Vui lòng quay lại ứng dụng tuần tra và bấm QUÉT QR."
-  );
-  $("googleButton").classList.add("hidden");
-}else{
-  showStatus("ĐÃ NHẬN MÃ PHIÊN QUÉT QR.\nVUI LÒNG ĐĂNG NHẬP GOOGLE.","success");
-}
-
-// Khởi tạo Google
-function initializeGoogle(){
-  if(!nonce)return;
-
-  if(!window.google||!google.accounts||!google.accounts.id){
-    fail("Không tải được dịch vụ Google. Vui lòng tải lại trang.");
-    return;
+/**
+ * KIỂM TRA PHIÊN
+ */
+function checkSession() {
+  if (!nonce) {
+    fail(
+      "KHÔNG CÓ MÃ PHIÊN QR.\n\n" +
+      "Vui lòng quay lại ứng dụng tuần tra và bấm QUÉT QR."
+    );
+    return false;
   }
 
-  google.accounts.id.initialize({
-    client_id:GOOGLE_CLIENT_ID,
-    callback:handleGoogleCredential,
-    auto_select:false,
-    cancel_on_tap_outside:true
-  });
-
-  google.accounts.id.renderButton($("googleButton"),{
-    type:"standard",
-    theme:"outline",
-    size:"large",
-    text:"signin_with",
-    shape:"rectangular",
-    logo_alignment:"left",
-    width:280
-  });
-
-  showStatus("BƯỚC 1: ĐĂNG NHẬP GOOGLE\nSTEP 1: SIGN IN WITH GOOGLE");
-}
-
-// Nhận Google ID Token
-function handleGoogleCredential(response){
-  const credential=String(response?.credential||"").trim();
-
-  if(!validGoogleToken(credential)){
-    idToken="";
-    fail("Không nhận được Google ID Token hợp lệ.");
-    return;
+  if (!window.isSecureContext) {
+    fail("Trang quét cần kết nối HTTPS để sử dụng camera.");
+    return false;
   }
 
-  idToken=credential;
-  $("googleButton").classList.add("hidden");
-
-  showStatus("ĐÃ NHẬN GOOGLE ID TOKEN.\nĐANG MỞ CAMERA...","success");
-  startCamera();
+  return true;
 }
 
-// Mở camera
-async function startCamera(){
-  if(!nonce||!idToken){
-    fail("Thiếu mã phiên hoặc Google ID Token.");
-    return;
-  }
+/**
+ * KHỞI ĐỘNG CAMERA
+ */
+async function startCamera() {
+  if (!checkSession()) return;
 
-  if(scannerRunning)return;
+  if (scannerRunning) return;
 
-  if(!window.Html5Qrcode){
-    fail("Không tải được thư viện quét QR.");
+  if (!window.Html5Qrcode) {
+    fail("Không tải được thư viện quét QR. Vui lòng tải lại trang.");
     return;
   }
 
   $("cameraSection").classList.remove("hidden");
-  html5Scanner=new Html5Qrcode("reader");
+  $("resultSection").classList.add("hidden");
 
-  try{
+  showStatus(
+    "ĐANG MỞ CAMERA...\nVui lòng cho phép quyền sử dụng camera.",
+    ""
+  );
+
+  try {
+    if (!html5Scanner) {
+      html5Scanner = new Html5Qrcode("reader");
+    }
+
     await html5Scanner.start(
-      {facingMode:"environment"},
+      { facingMode: "environment" },
       {
-        fps:10,
-        qrbox:(width,height)=>{
-          const size=Math.floor(Math.min(width,height)*0.75);
-          return {width:size,height:size};
+        fps: 10,
+        qrbox: function(width, height) {
+          const size = Math.floor(Math.min(width, height) * 0.75);
+          return { width: size, height: size };
         },
-        aspectRatio:1
+        aspectRatio: 1
       },
       onScanSuccess,
-      ()=>{}
+      function() {}
     );
 
-    scannerRunning=true;
-    showStatus("CAMERA ĐÃ SẴN SÀNG.\nHƯỚNG CAMERA VÀO MÃ QR CHECKPOINT.","success");
+    scannerRunning = true;
 
-  }catch(error){
-    fail("KHÔNG MỞ ĐƯỢC CAMERA.\nVui lòng cấp quyền camera.\n"+String(error));
+    showStatus(
+      "CAMERA ĐÃ SẴN SÀNG.\nHƯỚNG CAMERA VÀO MÃ QR TẠI CHECKPOINT.",
+      "success"
+    );
+
+  } catch(error) {
+    scannerRunning = false;
+
+    fail(
+      "KHÔNG MỞ ĐƯỢC CAMERA.\n" +
+      "Vui lòng kiểm tra quyền camera trên điện thoại.\n\n" +
+      String(error)
+    );
   }
 }
 
-// Khi quét thành công
-async function onScanSuccess(decodedText){
-  if(scanningLocked||!idToken)return;
+/**
+ * KHI QUÉT THÀNH CÔNG
+ */
+async function onScanSuccess(decodedText) {
+  if (scanningLocked) return;
 
-  const value=String(decodedText||"").trim();
-  if(!value)return;
+  const value = String(decodedText || "").trim();
 
-  scanningLocked=true;
-  scannedQR=value;
-  resultSent=false;
+  if (!value) return;
+
+  scanningLocked = true;
+  scannedQR = value;
+  resultSent = false;
 
   await stopCamera();
 
   $("cameraSection").classList.add("hidden");
   $("resultSection").classList.remove("hidden");
 
-  $("resultText").textContent=
-    "QUÉT QR THÀNH CÔNG\n"+
-    "QR TOKEN: ĐÃ NHẬN\n"+
-    "GOOGLE ID TOKEN: ĐÃ NHẬN\n"+
-    "NONCE: ĐÃ NHẬN";
+  $("resultText").textContent =
+    "QUÉT QR THÀNH CÔNG\n\n" +
+    "QR TOKEN: ĐÃ NHẬN\n" +
+    "NONCE: ĐÃ NHẬN\n" +
+    "GOOGLE LOGIN: KHÔNG CẦN";
+
+  showStatus(
+    "ĐÃ QUÉT ĐƯỢC QR.\nĐANG GỬI KẾT QUẢ VỀ ỨNG DỤNG TUẦN TRA.",
+    "success"
+  );
 
   sendResult();
 }
 
-// Dừng camera
-async function stopCamera(){
-  if(!html5Scanner||!scannerRunning)return;
+/**
+ * DỪNG CAMERA
+ */
+async function stopCamera() {
+  if (!html5Scanner || !scannerRunning) return;
 
-  try{
+  try {
     await html5Scanner.stop();
     await html5Scanner.clear();
-  }catch(error){
-    console.warn("Camera stop:",error);
+  } catch(error) {
+    console.warn("Camera stop:", error);
   }
 
-  scannerRunning=false;
+  scannerRunning = false;
 }
 
-// Gửi dữ liệu về cửa sổ Apps Script
-function sendResult(){
-  if(resultSent)return;
+/**
+ * GỬI KẾT QUẢ VỀ APPS SCRIPT
+ */
+function sendResult() {
+  if (resultSent) return;
 
-  const hasOpener=!!(window.opener&&!window.opener.closed);
-  const hasQR=!!scannedQR;
-  const hasGoogle=validGoogleToken(idToken);
-  const hasNonce=!!nonce;
+  const hasOpener = !!(window.opener && !window.opener.closed);
+  const hasQR = !!scannedQR;
+  const hasNonce = !!nonce;
 
-  if(!hasOpener){
-    fail("Không tìm thấy cửa sổ ứng dụng tuần tra. Hãy mở máy quét từ ứng dụng Apps Script.");
-    return;
-  }
-
-  if(!hasQR||!hasGoogle||!hasNonce){
+  if (!hasOpener) {
     fail(
-      "DỮ LIỆU CHƯA ĐẦY ĐỦ.\n"+
-      "QR TOKEN: "+hasQR+"\n"+
-      "GOOGLE ID TOKEN: "+hasGoogle+"\n"+
-      "NONCE: "+hasNonce
+      "KHÔNG TÌM THẤY CỬA SỔ ỨNG DỤNG TUẦN TRA.\n\n" +
+      "Vui lòng mở máy quét bằng nút QUÉT QR trong ứng dụng."
     );
     return;
   }
 
-  const payload={
-    type:"MRSON_QR_RESULT",
-    token:scannedQR,
-    qrToken:scannedQR,
-    idToken:idToken,
-    googleIdToken:idToken,
-    nonce:nonce
+  if (!hasQR || !hasNonce) {
+    fail(
+      "DỮ LIỆU CHƯA ĐẦY ĐỦ.\n\n" +
+      "QR TOKEN: " + hasQR + "\n" +
+      "NONCE: " + hasNonce
+    );
+    return;
+  }
+
+  const payload = {
+    type: "MRSON_QR_RESULT",
+    token: scannedQR,
+    nonce: nonce
   };
 
-  try{
-    window.opener.postMessage(payload,"*");
+  try {
+    // Cửa sổ Apps Script cần kiểm tra origin của Vercel.
+    window.opener.postMessage(payload, "*");
 
-    resultSent=true;
-    $("sendButton").disabled=true;
+    resultSent = true;
+    $("sendButton").disabled = true;
 
-    $("resultText").textContent=
-      "ĐÃ GỬI DỮ LIỆU VỀ ỨNG DỤNG TUẦN TRA.\n"+
-      "QR TOKEN: OK\n"+
-      "GOOGLE ID TOKEN: OK\n"+
-      "NONCE: OK\n\n"+
-      "VUI LÒNG QUAY LẠI ỨNG DỤNG.";
+    $("resultText").textContent =
+      "ĐÃ GỬI KẾT QUẢ.\n\n" +
+      "QR TOKEN: OK\n" +
+      "NONCE: OK\n\n" +
+      "VUI LÒNG QUAY LẠI ỨNG DỤNG TUẦN TRA.";
 
-    showStatus("ĐÃ GỬI KẾT QUẢ. VUI LÒNG KIỂM TRA ỨNG DỤNG TUẦN TRA.","success");
+    showStatus(
+      "ĐÃ GỬI DỮ LIỆU.\nHÃY QUAY LẠI ỨNG DỤNG TUẦN TRA.",
+      "success"
+    );
 
-  }catch(error){
-    resultSent=false;
-    fail("GỬI DỮ LIỆU THẤT BẠI: "+String(error));
+  } catch(error) {
+    resultSent = false;
+    fail("GỬI DỮ LIỆU THẤT BẠI: " + String(error));
   }
 }
 
-// Chờ thư viện Google tải xong
-window.addEventListener("load",()=>{
-  if(!nonce)return;
+/**
+ * QUÉT LẠI
+ */
+async function retryCamera() {
+  if (scannerRunning) {
+    await stopCamera();
+  }
 
-  let attempts=0;
-  const timer=setInterval(()=>{
-    attempts++;
+  scannedQR = "";
+  resultSent = false;
+  scanningLocked = false;
 
-    if(window.google&&google.accounts&&google.accounts.id){
-      clearInterval(timer);
-      initializeGoogle();
-    }else if(attempts>=60){
-      clearInterval(timer);
-      fail("Không tải được Google Identity Services. Kiểm tra Internet và tải lại.");
-    }
-  },200);
+  $("sendButton").disabled = false;
+  $("resultSection").classList.add("hidden");
+
+  await startCamera();
+}
+
+/**
+ * KHỞI ĐỘNG TRANG
+ */
+window.addEventListener("load", function() {
+  if (!checkSession()) return;
+
+  if (!window.Html5Qrcode) {
+    fail("Không tải được thư viện camera.");
+    return;
+  }
+
+  showStatus(
+    "ĐÃ NHẬN MÃ PHIÊN QR.\nĐANG KHỞI ĐỘNG CAMERA...",
+    "success"
+  );
+
+  startCamera();
 });
 
-window.addEventListener("beforeunload",()=>{
-  if(html5Scanner&&scannerRunning){
-    html5Scanner.stop().catch(()=>{});
+/**
+ * DỌN CAMERA KHI ĐÓNG TRANG
+ */
+window.addEventListener("beforeunload", function() {
+  if (html5Scanner && scannerRunning) {
+    html5Scanner.stop().catch(function(){});
   }
 });
 </script>
